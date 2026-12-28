@@ -3,6 +3,7 @@ const $ = s => document.querySelector(s);
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const fmt = n => n==null?'未覆盖':n.toLocaleString('en-US');
 const icons = {
+ trace:'M10 10a4 4 0 1 0 0-8 4 4 0 1 0 0 8 M10 10v4H4v4m6-4h9v4M2 18h4v4H2zM17 18h4v4h-4z',
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
  logs:'M5 2h10l4 4v16H5z M14 2v5h5 M8 11h8m-8 4h8m-8 4h5',
  alerts:'M5 10a7 7 0 0 1 14 0q0 6 3 7H2q3-1 3-7 M10 21h4',
@@ -17,7 +18,7 @@ const icons = {
 const icon = key => `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 const btn = (act,label,cls='',extra='') => `<button type="button" data-act="${act}" class="${cls}" ${extra}>${label}</button>`;
 const options = (obj,current) => Object.entries(obj).map(([key,label])=>`<option value="${esc(key)}" ${key==current?'selected':''}>${esc(label)}</option>`).join('');
-const pages = {home:'安全概览',logs:'登录日志',alerts:'告警中心',rules:'检测规则',reports:'分析报告',settings:'系统设置'};
+const pages = {home:'安全概览',logs:'登录日志',alerts:'告警中心',trace:'事件溯源',rules:'检测规则',reports:'分析报告',settings:'系统设置'};
 const levels = {'高':'high','中':'mid','低':'low'};
 const pill = a => `<span class="pill ${levels[a.level]}">${a.level}危</span>`;
 const date = ts => ts.slice(0,10);
@@ -36,6 +37,7 @@ async function request(action, payload={}) {
   const data=await response.json();
   if(!response.ok) throw Error(data.error||'请求未成功');
   if(data.deleted) return true;
+  if(batch && (data.id!==batch.id || data.live?.session!==batch.live?.session)) clearTrace();
   batch=data;
   report=batch.report;
   byLine=new Map(report.events.map(e=>[e.line,e]));
@@ -71,7 +73,7 @@ function render(){
  const pending=alerts.filter(a=>!a.reviewed).length;
  const nav=k=>btn('nav',icon(k)+pages[k]+(k==='alerts'&&pending?`<span class="badge" title="待复核">${pending}</span>`:''),k===page?'active':'',`data-key="${k}" ${k===page?'aria-current="page"':''}`);
  $('#side').innerHTML=`<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M2 33 14 4q1-2 3-2h10L15 33Z"/><path fill="currentColor" opacity=".7" d="m2 33 13-12h20l-5 12Z"/></svg>LoginWatch</div>
- <nav>${Object.keys(pages).slice(0,5).map(nav).join('')}</nav><nav class="bottom">${nav('settings')}<div class="profile row"><span class="avatar">A</span>Alkaid</div></nav>`;
+ <nav>${Object.keys(pages).filter(k=>k!=='settings').map(nav).join('')}</nav><nav class="bottom">${nav('settings')}<div class="profile row"><span class="avatar">A</span>Alkaid</div></nav>`;
  const select=`<select id="range" aria-label="时间范围">${options({0:'全部时间',1:'最近一天',7:'近 7 天',30:'近 30 天'},range)}</select>`;
  document.title=pages[page]+' · LoginWatch';
  $('#heading').innerHTML=`<div><h1>${pages[page]}</h1>${btn('history','<span class="ellipsis">'+esc(batch.name)+'</span>'+icon('next'),'source ghost','title="切换批次"')}</div><div class="tools">${btn('theme',icon(theme==='dark'?'sun':'moon'),'','aria-label="切换主题" title="切换主题"')}${['home','logs','alerts'].includes(page)?select:''}${btn('import',icon('upload')+'导入日志','primary')}</div>`;
@@ -81,7 +83,7 @@ function render(){
  <div class="grow"><strong>${batch.live?'Windows 实时监控':'离线分析'}</strong>
  <div id="health" class="muted">${batch.live?health(batch.live):'当前展示独立批次，后台监控继续运行'}</div></div>
  ${btn('mode',batch.live?'查看模拟数据':'返回实时监控')}</section>`:'';
- $('#content').innerHTML=banner+warning+({home:overview,logs:list,alerts:list,rules:rulesForm,reports:reportsPage,settings:settingsPage}[page]())+scope;
+ $('#content').innerHTML=banner+warning+({home:overview,logs:list,alerts:list,trace:tracePage,rules:rulesForm,reports:reportsPage,settings:settingsPage}[page]())+scope;
  if($('#plot')) draw();
  if($('#results')) updateList();
 }
@@ -175,7 +177,7 @@ function updateList(){
  const size=12;
  offset=Math.min(offset,Math.max(0,Math.ceil(data.length/size)-1));
  const slice=data.slice(offset*size,(offset+1)*size);
- const body=logs?table(['时间 UTC','账号','来源 IP','结果',batch.live?'事件 ID · 类型':'原始行号'],slice.map(e=>`<tr><td>${showTime(e.time)}</td><td title="${esc(e.account)}">${esc(e.account)}</td><td>${esc(e.ip)}</td><td>${e.result==='success'?'<span class="up">成功</span>':'<span class="high">失败</span>'}</td><td>${batch.live?e.code+' · '+esc(e.kind||'未知'):e.line}</td></tr>`).join('')):alertTable(slice);
+ const body=logs?table(['时间 UTC','账号','来源 IP','结果',batch.live?'事件 ID · 类型':'原始行号','操作'],slice.map(e=>`<tr><td>${showTime(e.time)}</td><td title="${esc(e.account)}">${esc(e.account)}</td><td>${esc(e.ip)}</td><td>${e.result==='success'?'<span class="up">成功</span>':'<span class="high">失败</span>'}</td><td>${batch.live?e.code+' · '+esc(e.kind||'未知'):e.line}</td><td>${btn('trace-open','溯源','link',`data-id="${e.line}"`)}</td></tr>`).join('')):alertTable(slice);
  $('#results').innerHTML=body+`<footer>共 ${fmt(data.length)} 条<div class="row">${btn('prev','上一页','',offset?'':'disabled')} ${offset+1} / ${Math.max(1,Math.ceil(data.length/size))} ${btn('next','下一页','',(offset+1)*size<data.length?'':'disabled')}</div></footer>`;
 }
 function rulesForm(){
@@ -229,6 +231,7 @@ function detail(id){
  const e=byLine.get(n);
  return `<article><span class="${e.result==='success'?'up':'high'}">${e.result==='success'?'登录成功':'登录失败'}</span>　${showTime(e.time)}<br><small>${batch.live?'事件 '+e.code+' · 记录 '+n:'第 '+n+' 行'} · ${esc(e.account)} · ${esc(e.ip)}</small></article>`;
  }).join('')}</div><p class="muted">${report.advice}</p>
+ ${btn('trace-alert',icon('trace')+'开始溯源','',`data-id="${id}"`)}
  ${btn('review',a.reviewed?'撤销复核':'标记已复核','primary',`data-id="${id}"`)}`);
 }
 function historyDialog(){
@@ -239,6 +242,7 @@ function historyDialog(){
 async function handle(el){
  const {act,key}=el.dataset;
  const id=Number(el.dataset.id);
+ if(act.startsWith('trace-'))return traceAction(act,id);
  switch(act){
  case 'mode':if(await request('load',{id:batch.live?1:-1}))navigate('home');break;
  case 'notifications':await request('notifications',{value:!batch.live.notifications});break;
@@ -314,7 +318,7 @@ async function poll(){
   if(!res.ok)throw Error();
   const state=await res.json();
   if(previous!==batch||busy)return;
-  if((state.revision!==batch.live.revision||state.session!==batch.live.session)&&!modal.open&&page!=='rules'&&!document.activeElement.matches('input,select')){
+  if((state.revision!==batch.live.revision||state.session!==batch.live.session)&&!modal.open&&page!=='rules'&&page!=='trace'&&!document.activeElement.matches('input,select')){
    await request('load',{id:-1,refresh:true});
   }else if($('#health'))$('#health').innerHTML=health(state)+(state.revision!==batch.live.revision?' · 有更新待显示':'');
  }catch{

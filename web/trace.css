@@ -1,0 +1,35 @@
+.traceSummary{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.traceGrid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:18px;align-items:start}
+.traceRows{margin-top:16px;max-height:66vh;overflow:auto}
+.eventRow{width:100%;text-align:left;justify-content:start;border-color:transparent;border-radius:9px;padding:12px 8px;white-space:normal;overflow-wrap:anywhere}
+.eventRow time{color:var(--sub);font-size:13px;flex:none}
+.eventRow small{display:block}
+.eventRow b{margin-left:auto;color:var(--sub);font-size:13px;flex:none}
+.eventRow.certain b,.eventRow.origin b{color:var(--accent)}
+.eventRow.possible b{color:var(--mid)}
+.eventRow.chosen{background:var(--soft);border-color:var(--accent)}
+.branch{padding-left:14px;margin:10px 0 10px 5px;border-left:2px solid var(--accent)}
+.b线索,.b待核实{border-left:2px dashed var(--mid)}
+.b排除{border-color:var(--line)}
+.traceReason{background:var(--soft);padding:12px;border-radius:10px}
+#traceEvidence{overflow-wrap:anywhere}
+#traceEvidence dl{display:grid;grid-template-columns:auto 1fr;gap:9px 15px;margin:0}
+#traceEvidence dd{margin:0}
+#traceEvidence dt{color:var(--sub)}
+#memo,#tracePreview{background:var(--bg);color:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);font:inherit}
+#tracePreview{max-height:40vh;overflow:auto;font:13px monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1000px){.eventRow time{font-size:11px}.eventRow{flex-wrap:wrap}}
+@media(max-width:850px){.traceGrid{grid-template-columns:1fr}.traceRows{max-height:47vh}.traceSummary .tools{flex-wrap:wrap}}
+@media(max-width:700px){#side nav:not(.bottom){grid-template-columns:repeat(3,minmax(0,1fr))}#side nav:not(.bottom) button{flex-direction:row;gap:6px}}
+
+.zoomTools{margin-top:16px}
+.zoomTools button{padding:3px 12px}
+#relations{cursor:grab;touch-action:none;display:block;margin:auto}
+.graphNode{cursor:pointer}
+.graphNode rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.graphNode.origin rect{fill:var(--soft)}
+.graphNode text{font-size:13px;fill:var(--ink)}
+.graphNode text.sub{fill:var(--sub);font-size:12px}
+.graphNode.possible text.sub{fill:var(--mid)}
+.graphNode.certain text.sub{fill:var(--accent)}
+.graphNode:hover rect,.graphNode.chosen rect,.graphNode:focus rect{stroke:var(--accent);fill:var(--soft);stroke-width:2}

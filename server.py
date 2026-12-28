@@ -4,6 +4,7 @@ import csv
 import os
 import sys
 from monitor import Monitor
+from trace_engine import investigate
 import json
 import sqlite3
 import threading
@@ -17,7 +18,7 @@ from analysis_engine import analyze, detect, validate, DEFAULTS
 from demo import sample
 
 BASE = Path(__file__).resolve().parent
-FILES = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
+FILES = {'/trace.js': ('trace.js','text/javascript'), '/trace.css': ('trace.css','text/css'), '/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
          '/style.css': ('style.css', 'text/css'), '/sample.csv': ('../samples/demo.csv', 'text/csv')}
 
 
@@ -122,6 +123,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('请求格式错误')
             action = self.path[5:]
             monitor = self.server.monitor
+            if action == 'trace':
+                if body.get('id') == -1 and monitor:
+                    batch = monitor.snapshot('load',body)
+                    if any(body.get(k)!=batch['live'][k] for k in ('revision','session')):
+                        return self.respond(409,encode(dict(error='快照已过期，请刷新并重新选择记录')))
+                else:
+                    batch = self.server.store.request('load',body)
+                result = investigate(batch, body, self.server.store.file.parent/'ip.csv')
+                return self.respond(200,encode(result))
             if action == 'status':
                 response = monitor.snapshot('status',body) if monitor else {}
             elif action == 'load' and body.get('id') == -1 and not monitor:
