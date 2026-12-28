@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LoginWatch · 事件溯源原型</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f5f6fb;--fg:#171825;--panel:white;--muted:#60667a;--border:#dfe2ef;--accent:#5143d8;--wash:#efedff;--warn:#96510b;background:var(--bg);color:var(--fg);margin:auto;max-width:1240px;padding:30px;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}body.dark{color-scheme:dark;--bg:#0f1015;--fg:#f1f1fc;--panel:#191a23;--muted:#b7b6c9;--border:#363648;--accent:#c1a8ff;--wash:#34294e;--warn:#ffca83}
+header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid var(--border);padding-bottom:18px}header b{font-size:22px;margin-right:16px;letter-spacing:-1px}i{color:var(--accent);font-weight:900}small,p,span{color:var(--muted)}small{font-size:13px}button,select{border:1px solid var(--border);background:var(--panel);color:inherit;padding:9px 14px;font:inherit;border-radius:9px;cursor:pointer}button:hover,button.on{background:var(--wash);color:var(--accent);border-color:var(--accent)}h1{font-size:29px;line-height:1.3;margin:24px 0 5px}h2{font-size:19px;margin:0 0 12px}p{margin:6px 0 18px}.push{margin-left:auto}main{display:grid;grid-template-columns:1.65fr 1fr;gap:18px;margin:16px 0}section,aside{padding:24px;background:var(--panel);border:1px solid var(--border);border-radius:18px;min-width:0}#events{margin-top:20px}#events button{text-align:left;width:100%;margin:2px 0;display:flex;gap:12px;align-items:center}time{font:14px Consolas,monospace;color:var(--muted)}#events small{margin-left:auto}strong{color:var(--accent)}.notice{color:var(--warn);background:var(--panel);padding:12px 16px;border-left:3px solid;border-radius:5px;margin:18px 0}.branch{margin-left:24px;border-left:2px solid var(--accent);padding:6px 0 6px 20px}.branch.weak{border-left:2px dashed var(--warn);color:var(--warn)}dl{display:grid;grid-template-columns:auto 1fr;gap:10px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}aside p{padding:12px;background:var(--bg);border-radius:10px}summary{cursor:pointer}footer{color:var(--muted)}@media(max-width:760px){main{grid-template-columns:1fr}body{padding:14px}section,aside{padding:14px}h1{font-size:23px}#events button{flex-wrap:wrap;gap:5px;padding:9px;font-size:14px}.branch{margin-left:6px;padding-left:9px}.row .push{margin-left:0}}
+</style>
+<header><b><i>◩</i> LoginWatch</b><strong>事件溯源</strong><small>v1.2 交互原型 · 虚构数据</small><button id="theme" class="push">切换明暗</button></header>
+<h1>多次失败后登录成功</h1><div class="row"><span>LAB&#92;alice　 ·　192.0.2.12　 ·　2026-01-26 UTC</span><select id="source" class="push" aria-label="证据范围"><option>Security · 全部示例</option><option>Security · 缺少进程日志</option><option>仅 CSV · 登录记录</option></select></div>
+<div class="notice" id="coverage" aria-live="polite"></div>
+<main><section><nav><button id="timeline">时间线</button><button id="graph">关系图</button><small class="push" id="count"></small></nav><div id="events"></div></section><aside id="detail" aria-live="polite"></aside></main>
+<footer>示例中的 IP 为文档保留地址。所有操作仅影响这张原型页面，不读取实际日志。</footer>
+<script>
+const $=s=>document.getElementById(s);
+let graph=false,selected=5,mode=0;
+const records=[
+ ...Array.from({length:5},(_,i)=>['14:0'+i+':12',4625,'登录失败','行为线索','目标账号与来源相同，发生在成功登录之前。失败尝试没有建立新会话。']),
+ ['14:06:12',4624,'登录成功','调查起点','这条记录确认登录成功。5 次失败来自同一地址和账号，但无法确认操作者是否相同。'],
+ ['14:06:38',4688,'创建 notepad.exe','同一会话','创建者的 SubjectLogonId 与登录记录的 TargetLogonId 相同，主机及启动周期一致。仅说明创建者上下文。'],
+ ['14:07:20',4688,'创建 calc.exe','已排除','账号相同，但创建者属于会话 0x93C。本次调查的会话为 0x72F，不能按时间接近合并。'],
+ ['14:18:04',4634,'会话结束','同一会话','主机、启动周期与登录标识均一致，记录显示会话已结束。']];
+function draw(){
+ const ids=mode===2?[0,1,2,3,4,5]:mode===1?[0,1,2,3,4,5,8]:records.map((_,i)=>i);
+ if(!ids.includes(selected))selected=5;
+ $('coverage').textContent=['已关联 1 条进程创建记录，排除另一个会话的 1 条记录。失败与成功之间仅有行为线索。','已确认会话起止。未获得进程日志，无法判断会话期间启动了哪些进程。','仅有登录结果和来源。缺少会话标识，无法关联进程或确认注销。'][mode];
+ $('count').textContent=ids.length+' 条记录 · 含排除项 '+(mode?0:1)+' 条';
+ $('timeline').className=graph?'':'on';$('graph').className=graph?'on':'';
+ const row=i=>'<button data-index="'+i+'" class="'+(i===selected?'on':'')+'"><time>'+records[i][0]+'</time>'+records[i][2]+'<small>'+records[i][3]+'</small></button>';
+ $('events').innerHTML=graph?'<strong>LAB&#92;alice　·　192.0.2.12</strong><div class="branch weak">虚线 · 相同账号与来源，待核实'+ids.slice(0,5).map(row).join('')+'</div>'+row(5)+(mode===2?'':('<div class="branch">实线 · 会话 0x72F'+(mode?'':row(6))+row(8)+'</div>'))+(mode?'':'<p>未连入本次会话</p>'+row(7)):ids.map(row).join('');
+ const [t,id,title,kind,reason]=records[selected];
+ const fields=mode===2?[['CSV 行号',selected+2]]:[['通道','Security'],['事件 ID',id],['记录编号',5010+selected],['主机 / 启动周期','LAB-PC · B03'],[id===4688?'创建者会话':'目标会话',selected<5?'未建立':selected===7?'0x93C':'0x72F']];
+ $('detail').innerHTML='<small>证据详情　·　'+t+' UTC</small><h2>'+title+'</h2><dl>'+fields.map(f=>'<dt>'+f[0]+'</dt><dd>'+f[1]+'</dd>').join('')+'</dl><strong>'+kind+'</strong><p>'+reason+'</p><details open><summary>复核建议</summary>核实账号本人是否在该时段操作，确认来源是否为共享出口。记录缺失时保留“证据不足”的结论。</details>';
+}
+$('theme').onclick=()=>document.body.classList.toggle('dark');
+$('source').onchange=e=>{mode=e.target.selectedIndex;draw()};
+$('timeline').onclick=()=>{graph=false;draw()};$('graph').onclick=()=>{graph=true;draw()};
+$('events').onclick=e=>{const b=e.target.closest('button');if(b){selected=+b.dataset.index;draw();document.querySelector('#events .on').focus({preventScroll:true});if(innerWidth<761)$('detail').scrollIntoView()}};
+draw();
+</script></html>
