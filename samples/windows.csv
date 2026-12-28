@@ -1,0 +1,4 @@
+TimeCreated,TargetUserName,IpAddress,EventID
+2026-01-12T08:21:00Z,alice,192.0.2.101,4625
+2026-01-12T08:22:00Z,alice,192.0.2.101,4624
+2026-01-12T08:23:00Z,bob,-,4625
