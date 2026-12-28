@@ -1,10 +1,10 @@
-# LoginWatch v1.1.0
+# LoginWatch v1.1.1
 
 Windows 单机登录监控和离线分析工具。当前交付范围见 [制作路线](docs/roadmap.md)，[最初的学习计划](PLAN.md) 留作设计记录。
 
 ## 运行
 
-Windows x64 用户可以直接运行 **dist/LoginWatch.exe**，无需 Python。控制台会打印本机地址并自动打开浏览器。关闭控制台或按 Ctrl+C 停止监控。默认端口忙时 EXE 自动选择空闲端口。EXE 的离线批次保存在 %LOCALAPPDATA%/LoginWatch/data，源码版本使用项目内 data 目录，两者独立。
+Windows x64 用户可以直接运行 **dist/v1.1.1/LoginWatch.exe**，无需 Python。控制台会打印本机地址并自动打开浏览器。关闭控制台或按 Ctrl+C 停止监控。默认端口忙时 EXE 自动选择空闲端口。EXE 的离线批次保存在 %LOCALAPPDATA%/LoginWatch/data，源码版本使用项目内 data 目录，两者独立。
 
 从源码运行需要 Python 3.10+ 和 pywin32，可先执行 `python -m pip install pywin32` 再双击 start.cmd。
 

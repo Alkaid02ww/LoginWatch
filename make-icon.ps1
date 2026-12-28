@@ -1,0 +1,45 @@
+Add-Type -AssemblyName System.Drawing
+$sizes = 16,20,24,32,40,48,64,128,256
+$stream = [IO.MemoryStream]::new()
+$writer = [IO.BinaryWriter]::new($stream)
+$writer.Write([uint16]0)
+$writer.Write([uint16]1)
+$writer.Write([uint16]$sizes.Count)
+$offset = 6+16*$sizes.Count
+$frames = @()
+foreach ($size in $sizes) {
+    $bmp = [Drawing.Bitmap]::new($size,$size)
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = 'AntiAlias'
+    $g.ScaleTransform($size/256.0,$size/256.0)
+    $shape = [Drawing.Drawing2D.GraphicsPath]::new()
+    $shape.AddArc(6,6,104,104,180,90)
+    $shape.AddArc(146,6,104,104,270,90)
+    $shape.AddArc(146,146,104,104,0,90)
+    $shape.AddArc(6,146,104,104,90,90)
+    $shape.CloseFigure()
+    $bg = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Rectangle]::new(0,0,256,256),[Drawing.Color]::FromArgb(127,103,251),[Drawing.Color]::FromArgb(60,40,183),55.0)
+    $g.FillPath($bg,$shape)
+    $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@('44,202','108,49','164,49','101,202'))
+    $g.FillPolygon([Drawing.Brushes]::Lavender,[Drawing.Point[]]@('44,202','121,151','214,151','193,202'))
+    $g.FillPolygon([Drawing.Brushes]::MediumSlateBlue,[Drawing.Point[]]@('44,202','121,151','101,202'))
+    $frame = [IO.MemoryStream]::new()
+    $bmp.Save($frame,[Drawing.Imaging.ImageFormat]::Png)
+    $frames += ,$frame.ToArray()
+    $writer.Write([byte]($size%256))
+    $writer.Write([byte]($size%256))
+    $writer.Write([uint16]0)
+    $writer.Write([uint16]1)
+    $writer.Write([uint16]32)
+    $writer.Write([uint32]$frame.Length)
+    $writer.Write([uint32]$offset)
+    $offset += $frame.Length
+    $frame.Dispose()
+    $bg.Dispose()
+    $shape.Dispose()
+    $g.Dispose()
+    $bmp.Dispose()
+}
+foreach ($bytes in $frames) { $writer.Write([byte[]]$bytes) }
+[IO.File]::WriteAllBytes("$PSScriptRoot/LoginWatch.ico",$stream.ToArray())
+$writer.Dispose()
