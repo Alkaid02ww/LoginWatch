@@ -13,3 +13,7 @@ reports/
 !samples/windows.csv
 *.zip
 
+dist/
+build/
+*.spec
+*.exe
