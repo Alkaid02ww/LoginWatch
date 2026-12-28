@@ -1,10 +1,38 @@
-# LoginWatch v1.1.1
+# LoginWatch
 
-Windows 单机登录监控和离线分析工具。当前交付范围见 [制作路线](docs/roadmap.md)，[最初的学习计划](PLAN.md) 留作设计记录。
+**Windows 登录监控与离线日志分析**　·　Windows x64　·　简体中文　·　v1.1.1
+
+[下载 Windows 版](https://github.com/Alkaid02ww/codex-test/releases/latest)　·　[版本记录](CHANGELOG.md)　·　[构建与测试](docs/v1.1.0.md)　·　[安全与隐私](SECURITY.md)
+
+遇到陌生登录时，先看发生时间，再沿着告警时间线核对账号、来源和原始事件。LoginWatch 可以在本机持续读取 Windows 日志，也能用一份 CSV 复盘登录过程。无需云端账号。
+
+![浅色主题下的安全概览，使用模拟数据](docs/light.png)
+
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 查看这台电脑的登录情况 | 打开实时页，先核对状态栏的数据源和最近检查时间 |
+| 查明为什么触发告警 | 进入告警中心，按风险筛选，点开详情逐条核对证据 |
+| 练习日志分析 | 点击“查看模拟数据”，或导入 [演示 CSV](samples/demo.csv) |
+| 保存分析结果 | 在分析报告页导出 JSON，报告包含当前批次的明细 |
+
+<details>
+<summary>查看黑色主题和窄屏布局</summary>
+
+![黑色主题，模拟数据](docs/dark.png)
+
+<img src="docs/mobile.png" alt="窄屏布局，模拟数据" width="320">
+
+</details>
+
+## 快速开始
+
+1. 从 [Releases](https://github.com/Alkaid02ww/codex-test/releases/latest) 下载 LoginWatch.exe 或解压 Windows 发行包。GitHub 自动生成的源码包不含 EXE。
+2. 双击程序。只想体验样例时，可在程序目录运行 `./LoginWatch.exe --offline`。
+3. 浏览器打开后查看数据源。仅会话模式无法统计失败登录。需要 Security 日志时，请使用有读取权限的账号。
 
 ## 运行
 
-Windows x64 用户可以直接运行 **dist/v1.1.1/LoginWatch.exe**，无需 Python。控制台会打印本机地址并自动打开浏览器。关闭控制台或按 Ctrl+C 停止监控。默认端口忙时 EXE 自动选择空闲端口。EXE 的离线批次保存在 %LOCALAPPDATA%/LoginWatch/data，源码版本使用项目内 data 目录，两者独立。
+Windows x64 用户可以直接运行 **LoginWatch.exe**，无需 Python。控制台会打印本机地址并自动打开浏览器。关闭控制台或按 Ctrl+C 停止监控。默认端口忙时 EXE 自动选择空闲端口。EXE 的离线批次保存在 %LOCALAPPDATA%/LoginWatch/data，源码版本使用项目内 data 目录，两者独立。
 
 从源码运行需要 Python 3.10+ 和 pywin32，可先执行 `python -m pip install pywin32` 再双击 start.cmd。
 
@@ -35,8 +63,13 @@ python server.py --open
 4. 打开“检测规则”，将连续失败次数提高到 6 后保存。重算批次应该没有告警。可切回原批次查看之前的复核状态。
 5. 在“分析报告”下载整批 JSON。报告含账号和来源 IP。设置页可删除导入批次，原始文件、已下载的报告及其他重算批次不受影响。
 
-![白色主题实测](docs/light.png)
-![黑色主题实测](docs/dark.png)
+## 常见问题
+
+**首页没有失败记录，说明没有失败登录吗？** 先确认是否接入 Security。即使接入，也只代表当前审计配置和读取范围内的记录。程序最多读取最近 2,000 条匹配事件。
+
+**为什么能看到记录，却没有告警？** 来源未知的事件只显示在日志里。其他事件需要满足规则才会告警。Windows 服务登录也可能被记录为成功登录。
+
+**关闭浏览器还会采集吗？** 控制台仍在运行就会继续采集。关闭控制台或按 Ctrl+C 才会停止。
 
 ## 数据和检测逻辑
 
@@ -71,6 +104,7 @@ python tests/browser_check.py
 ## 开发结构
 
 - analysis_engine.py 校验数据和生成带证据的告警。main.py 是命令行入口。
+- monitor.py 读取 Windows 事件、跟踪变化并发出桌面通知。
 - server.py 负责本地 HTTP 和 SQLite 批次。demo.py 构造确定性模拟数据。
 - web 目录包含无需打包的前端、SVG 图表和响应式样式。
 - tests 包含分析、存储和浏览器回归。运行 `git log --oneline --decorate` 查阅版本记录。
