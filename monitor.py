@@ -48,6 +48,11 @@ def decode(xml, channel):
             channel == SECURITY and kind in ('2', '7', '11', '13') and address in (None,'','-'))
         ip = '本机' if local else '未知'
     return dict(line=rid, time=time, account=user, ip=ip, code=code, kind=kind,
+                stamp=stamp, host=sys.findtext('{*}Computer'), channel=channel,
+                version=sys.findtext('{*}Version'), sid=data.get('TargetUserSid'),
+                workstation=data.get('WorkstationName'), status=data.get('Status'),
+                terminal=root.findtext('.//{*}SessionID') if channel == SESSION else None,
+                logon=data.get('TargetLogonId') if code == 4624 else None,
                 result='failure' if code == 4625 else 'success')
 
 

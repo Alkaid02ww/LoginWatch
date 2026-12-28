@@ -2,7 +2,7 @@
 
 **Windows 登录监控与离线日志分析**　·　Windows x64　·　简体中文　·　v1.1.1
 
-[下载 Windows 版](https://github.com/Alkaid02ww/codex-test/releases/latest)　·　[版本记录](CHANGELOG.md)　·　[构建与测试](docs/v1.1.0.md)　·　[安全与隐私](SECURITY.md)
+[下载 Windows 版](https://github.com/Alkaid02ww/LoginWatch/releases/latest)　·　[版本记录](CHANGELOG.md)　·　[构建与测试](docs/v1.1.0.md)　·　[安全与隐私](SECURITY.md)
 
 遇到陌生登录时，先看发生时间，再沿着告警时间线核对账号、来源和原始事件。LoginWatch 可以在本机持续读取 Windows 日志，也能用一份 CSV 复盘登录过程。无需云端账号。
 
@@ -26,7 +26,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Alkaid02ww/codex-test/releases/latest) 下载 LoginWatch.exe 或解压 Windows 发行包。GitHub 自动生成的源码包不含 EXE。
+1. 从 [Releases](https://github.com/Alkaid02ww/LoginWatch/releases/latest) 下载 LoginWatch.exe 或解压 Windows 发行包。GitHub 自动生成的源码包不含 EXE。
 2. 双击程序。只想体验样例时，可在程序目录运行 `./LoginWatch.exe --offline`。
 3. 浏览器打开后查看数据源。仅会话模式无法统计失败登录。需要 Security 日志时，请使用有读取权限的账号。
 
