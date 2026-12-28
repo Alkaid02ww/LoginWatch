@@ -1,6 +1,9 @@
 """Single-user loopback application, no external services."""
 import argparse
 import csv
+import os
+import sys
+from monitor import Monitor
 import json
 import sqlite3
 import threading
@@ -31,6 +34,11 @@ class Store:
             if not db.execute('SELECT 1 FROM batches LIMIT 1').fetchone():
                 db.execute('INSERT INTO batches(name,report) VALUES(?,?)',
                            ('模拟数据 · 两周', encode(analyze(sample()))))
+
+    def history(self):
+        with closing(sqlite3.connect(self.file)) as db:
+            return [dict(id=i, name=n, created=t) for i,n,t in
+                    db.execute('SELECT id,name,created FROM batches ORDER BY id DESC')]
 
     def request(self, action, body):
         with closing(sqlite3.connect(self.file)) as db, db:
@@ -112,7 +120,21 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise ValueError('请求格式错误')
-            response = self.server.store.request(self.path[5:], body)
+            action = self.path[5:]
+            monitor = self.server.monitor
+            if action == 'status':
+                response = monitor.snapshot('status',body) if monitor else {}
+            elif action == 'load' and body.get('id') == -1 and not monitor:
+                response = self.server.store.request('load', {})
+            elif monitor and body.get('id') == -1 and action != 'import':
+                response = monitor.snapshot(action, body)
+                response['history'] = self.server.store.history()
+            else:
+                if body.get('id') == -1:
+                    body['id'] = 1
+                response = self.server.store.request(action, body)
+            if action != 'status':
+                response['monitorEnabled'] = bool(monitor)
             self.respond(200, encode(response))
         except (csv.Error, UnicodeError, RecursionError):
             self.respond(400, encode(dict(error='请检查文件编码、引号和字段长度')))
@@ -122,23 +144,41 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(500, encode(dict(error='数据库读写失败，请检查权限或稍后重试')))
 
 
-def create(port=8765, file=BASE/'data'/'loginwatch.sqlite'):
+def create(port=8766, file=BASE/'data'/'loginwatch.sqlite', monitor=None):
     http = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     http.store = Store(file)
+    http.monitor = monitor
+    if monitor:
+        monitor.tick()
+        threading.Thread(target=monitor.run, daemon=True).start()
     return http
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--open', action='store_true')
+    parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--no-open', action='store_true')
     args = parser.parse_args()
-    with create(args.port) as http:
+    frozen = getattr(sys, 'frozen', False)
+    root = Path(os.environ['LOCALAPPDATA'])/'LoginWatch' if frozen else BASE
+    monitor = None if args.offline else Monitor()
+    try:
+        service = create(args.port, root/'data'/'loginwatch.sqlite', monitor)
+    except OSError as exc:
+        if getattr(exc,'winerror',None) != 10048 or not frozen:
+            raise
+        service = create(0, root/'data'/'loginwatch.sqlite', monitor)
+    with service as http:
         url = f'http://127.0.0.1:{http.server_port}/'
         print('LoginWatch', url, flush=True)
-        if args.open:
+        if (args.open or frozen) and not args.no_open:
             threading.Timer(.3, webbrowser.open, args=(url,)).start()
         try:
             http.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            if monitor:
+                monitor.stop.set()

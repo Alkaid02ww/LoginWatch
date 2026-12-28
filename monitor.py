@@ -1,5 +1,6 @@
 """Windows event log reader. Live events are retained only in process memory."""
 import ipaddress
+import uuid
 import threading
 import xml.etree.ElementTree as XML
 from datetime import datetime, timezone
@@ -123,7 +124,7 @@ class Monitor:
         self.stop = threading.Event()
         self.cursor = None
         self.report = make_report([], DEFAULTS, None)
-        self.status = dict(channel=None, checked=None, revision=0, error='', skipped=0,
+        self.status = dict(session=uuid.uuid4().hex, channel=None, checked=None, revision=0, error='', skipped=0,
                            unknown=0, notifications=True, noticeError=False)
         self.baseline = False
 
@@ -145,7 +146,7 @@ class Monitor:
             return
         with self.lock:
             self.status.update(checked=utc(), error='')
-            if result is None:
+            if result is None or (self.baseline and result[1] is None and not self.cursor and self.status['channel']==result[0]):
                 return
             channel, cursor, events, skipped = result
             old = self.report
@@ -175,7 +176,7 @@ class Monitor:
             elif action == 'notifications' and type(body.get('value')) is bool:
                 self.status['notifications'] = body['value']
             elif action in ('rules','review'):
-                if body.get('revision') != self.status['revision']:
+                if body.get('revision') != self.status['revision'] or body.get('session') != self.status['session']:
                     raise ValueError('监控数据已更新，请刷新后重试')
                 if action == 'rules':
                     validate(body.get('rules'))

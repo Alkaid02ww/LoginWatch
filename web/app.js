@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
-const fmt = n => n.toLocaleString('en-US');
+const fmt = n => n==null?'未覆盖':n.toLocaleString('en-US');
 const icons = {
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
  logs:'M5 2h10l4 4v16H5z M14 2v5h5 M8 11h8m-8 4h8m-8 4h5',
@@ -32,7 +32,7 @@ async function request(action, payload={}) {
  if (busy) return;
  busy=true;
  try {
-  const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-LoginWatch':'1'},body:JSON.stringify({id:batch?.id,...payload})});
+  const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-LoginWatch':'1'},body:JSON.stringify({id:batch?.id,revision:batch?.live?.revision,session:batch?.live?.session,...payload})});
   const data=await response.json();
   if(!response.ok) throw Error(data.error||'请求未成功');
   if(data.deleted) return true;
@@ -40,7 +40,7 @@ async function request(action, payload={}) {
   report=batch.report;
   byLine=new Map(report.events.map(e=>[e.line,e]));
   localStorage.batch=batch.id;
-  if(action!=='review'){range=action==='import'||batch.id!==1?0:7; reset();}
+  if(!['review','notifications','test-notice'].includes(action)&&!payload.refresh){range=action==='import'||batch.id!==1?0:7; reset();}
   modal.close();
   render();
   return true;
@@ -63,8 +63,9 @@ function navigate(key){
 }
 function render(){
  const events=report.events;
- end=Date.parse(date(events.at(-1).time));
- start=range?end-(range-1)*86400000:Date.parse(date(events[0].time));
+ const finalDay=date(events.at(-1)?.time||new Date().toISOString());
+ end=Date.parse(finalDay);
+ start=range?end-(range-1)*86400000:Date.parse(date(events[0]?.time||finalDay));
  rows=events.filter(e=>Date.parse(e.time)>=start);
  alerts=report.alerts.filter(a=>Date.parse(a.time)>=start).reverse();
  const pending=alerts.filter(a=>!a.reviewed).length;
@@ -75,8 +76,12 @@ function render(){
  document.title=pages[page]+' · LoginWatch';
  $('#heading').innerHTML=`<div><h1>${pages[page]}</h1>${btn('history','<span class="ellipsis">'+esc(batch.name)+'</span>'+icon('next'),'source ghost','title="切换批次"')}</div><div class="tools">${btn('theme',icon(theme==='dark'?'sun':'moon'),'','aria-label="切换主题" title="切换主题"')}${['home','logs','alerts'].includes(page)?select:''}${btn('import',icon('upload')+'导入日志','primary')}</div>`;
  const warning=report.errors.length?btn('errors',`已跳过 ${report.errors.length} 条无效记录 · 查看行号和原因`,'warning'):'';
- const scope=`<footer><span class="wrap">#${batch.id} · ${esc(batch.name)}　${['home','logs','alerts'].includes(page)?new Date(start).toISOString().slice(0,10)+' — '+date(events.at(-1).time):'完整批次'} UTC</span>${btn('history','切换批次','link')}</footer>`;
- $('#content').innerHTML=warning+({home:overview,logs:list,alerts:list,rules:rulesForm,reports:reportsPage,settings:settingsPage}[page]())+scope;
+ const scope=`<footer><span class="wrap">#${batch.id} · ${esc(batch.name)}　${['home','logs','alerts'].includes(page)?new Date(start).toISOString().slice(0,10)+' — '+finalDay:'完整批次'} UTC</span>${btn('history','切换批次','link')}</footer>`;
+ const banner=batch.monitorEnabled?`<section class="livebar">
+ <div class="grow"><strong>${batch.live?'Windows 实时监控':'离线分析'}</strong>
+ <div id="health" class="muted">${batch.live?health(batch.live):'当前展示独立批次，后台监控继续运行'}</div></div>
+ ${btn('mode',batch.live?'查看模拟数据':'返回实时监控')}</section>`:'';
+ $('#content').innerHTML=banner+warning+({home:overview,logs:list,alerts:list,rules:rulesForm,reports:reportsPage,settings:settingsPage}[page]())+scope;
  if($('#plot')) draw();
  if($('#results')) updateList();
 }
@@ -115,7 +120,7 @@ function draw(){
  box.title=days>31?'各点为从标注日期起每 '+Math.ceil(days/31)+' 天汇总，最后一段截至批次末日':'按 UTC 统计';
  const counts=Array(Math.ceil(days*86400000/step)).fill(0);
  rows.forEach(e=>counts[Math.floor((Date.parse(e.time)-start)/step)]++);
- const peak=Math.max(...counts), max=Math.ceil(peak/4)*4;
+ const peak=Math.max(...counts), max=Math.max(4,Math.ceil(peak/4)*4);
  const x=i=>left+i*(right-left)/(counts.length-1);
  const y=v=>bottom-(bottom-26)*v/max;
  const label=i=>{
@@ -170,7 +175,7 @@ function updateList(){
  const size=12;
  offset=Math.min(offset,Math.max(0,Math.ceil(data.length/size)-1));
  const slice=data.slice(offset*size,(offset+1)*size);
- const body=logs?table(['时间 UTC','账号','来源 IP','结果','原始行号'],slice.map(e=>`<tr><td>${showTime(e.time)}</td><td title="${esc(e.account)}">${esc(e.account)}</td><td>${esc(e.ip)}</td><td>${e.result==='success'?'<span class="up">成功</span>':'<span class="high">失败</span>'}</td><td>${e.line}</td></tr>`).join('')):alertTable(slice);
+ const body=logs?table(['时间 UTC','账号','来源 IP','结果',batch.live?'事件 ID · 类型':'原始行号'],slice.map(e=>`<tr><td>${showTime(e.time)}</td><td title="${esc(e.account)}">${esc(e.account)}</td><td>${esc(e.ip)}</td><td>${e.result==='success'?'<span class="up">成功</span>':'<span class="high">失败</span>'}</td><td>${batch.live?e.code+' · '+esc(e.kind||'未知'):e.line}</td></tr>`).join('')):alertTable(slice);
  $('#results').innerHTML=body+`<footer>共 ${fmt(data.length)} 条<div class="row">${btn('prev','上一页','',offset?'':'disabled')} ${offset+1} / ${Math.max(1,Math.ceil(data.length/size))} ${btn('next','下一页','',(offset+1)*size<data.length?'':'disabled')}</div></footer>`;
 }
 function rulesForm(){
@@ -182,13 +187,13 @@ function rulesForm(){
  ${field('follow','成功关联时限（1–120 分钟）',1,120)}${field('spread','不同账号或来源数（2–50）',2,50)}</div>
  <p class="muted">同一窗口内，单个 IP 关联多个失败账号，或单个账号关联多个失败 IP，达到不同目标数后会触发中危告警。</p>
  <label class="row"><input name="night" type="checkbox" ${r.night?'checked':''}>标记 UTC 00:00 至 06:00 前的成功登录（低危）</label>
- <p class="muted">保存后生成一个新批次，复核状态从头开始。新导入继承当前批次的规则。</p>
+ <p class="muted">${batch.live?'保存后立即重算并清空实时复核状态。实时规则和复核仅在本次运行中有效。实时页导入文件使用默认规则。':'保存后生成一个新批次，复核状态从头开始。新导入继承当前批次的规则。'}</p>
  <div class="tools"><button class="primary">保存并重新分析</button>${btn('defaults','填入默认值')}</div></form>`;
 }
 function reportsPage(){
  const s=report.summary;
  return `<section class="panel stack"><h2 class="wrap">${esc(batch.name)}</h2>
- <p>共读取 ${fmt(s.valid+s.invalid)} 条记录，成功 ${fmt(s.success)} 次，失败 ${fmt(s.failure)} 次，跳过 ${fmt(s.invalid)} 条无效记录。</p>
+ <p>共读取 ${fmt(s.valid+s.invalid+(batch.live?.skipped||0))} 条记录，成功 ${fmt(s.success)} 次，${s.failure==null?'失败事件未覆盖':'失败 '+fmt(s.failure)+' 次'}，跳过 ${fmt(s.invalid+(batch.live?.skipped||0))} 条无效记录。</p>
  <p>共 ${s.alerts} 条告警，已复核 ${report.alerts.filter(a=>a.reviewed).length} 条。</p>
  ${table(['风险等级','告警数','待复核'],Object.keys(levels).map(level=>{
  const items=report.alerts.filter(a=>a.level===level);
@@ -197,9 +202,17 @@ function reportsPage(){
  <p>${report.advice}</p><p class="muted">导出完整批次，包括规则、账号、来源 IP、事件明细和证据行号。请在本机妥善保存。</p>
  <div class="tools">${btn('export','下载 JSON 报告','primary')}${btn('history','历史批次')}</div></section>`;
 }
+function health(live){
+ if(live.error)return esc(live.error)+' · 以下为上次成功读取的数据';
+ const origin=live.channel==='Security'?'安全日志 4624 / 4625':'仅会话登录与重连 21 / 25，未获 Security 读取权限，无法统计失败';
+ return origin+' · 每 5 秒检查 · '+(live.checked?.slice(11,19)||'等待')+' UTC'+
+ (live.skipped?' · 跳过 '+live.skipped+' 条':'')+(live.unknown?' · '+live.unknown+' 条来源未知，未参与告警':'')+
+ (live.noticeError?' · 桌面通知发送失败':'');
+}
 function settingsPage(){
- return `<div class="stack"><section class="panel stack"><h2>外观</h2><div class="tools">${btn('theme',theme==='dark'?'使用白色主题':'使用黑色主题')}</div></section>
- <section class="panel stack"><h2>本地数据</h2><p>日志和复核状态存储在此电脑的 SQLite 数据库。时间统一使用 UTC。仅导入有权限分析的脱敏数据。</p>
+ return `<div class="stack">${batch.live?`<section class="panel stack"><h2>Windows 桌面通知</h2><p>仅提示启动后新增的告警，通知不显示账号或地址。系统的免打扰设置可能隐藏横幅。</p>
+ <div class="tools">${btn('notifications',batch.live.notifications?'关闭通知':'开启通知')}${btn('test-notice','发送测试通知')}</div></section>`:''}<section class="panel stack"><h2>外观</h2><div class="tools">${btn('theme',theme==='dark'?'使用白色主题':'使用黑色主题')}</div></section>
+ <section class="panel stack"><h2>本地数据</h2><p>离线批次保存在本机 SQLite 数据库。实时监控仅在内存保留最近 2,000 条匹配记录，停止程序后清空。时间统一使用 UTC。仅导入有权限分析的脱敏数据。</p>
  <div class="tools">${btn('history','管理批次')}<a class="btn" download="demo.csv" href="/sample.csv">下载 CSV 样例</a></div></section></div>`;
 }
 function dialog(title,html){
@@ -214,7 +227,7 @@ function detail(id){
  <h3>关联记录 · ${a.evidence.length} 条</h3>
  <div class="timeline">${a.evidence.map(n=>{
  const e=byLine.get(n);
- return `<article><span class="${e.result==='success'?'up':'high'}">${e.result==='success'?'登录成功':'登录失败'}</span>　${showTime(e.time)}<br><small>第 ${n} 行 · ${esc(e.account)} · ${esc(e.ip)}</small></article>`;
+ return `<article><span class="${e.result==='success'?'up':'high'}">${e.result==='success'?'登录成功':'登录失败'}</span>　${showTime(e.time)}<br><small>${batch.live?'事件 '+e.code+' · 记录 '+n:'第 '+n+' 行'} · ${esc(e.account)} · ${esc(e.ip)}</small></article>`;
  }).join('')}</div><p class="muted">${report.advice}</p>
  ${btn('review',a.reviewed?'撤销复核':'标记已复核','primary',`data-id="${id}"`)}`);
 }
@@ -227,6 +240,9 @@ async function handle(el){
  const {act,key}=el.dataset;
  const id=Number(el.dataset.id);
  switch(act){
+ case 'mode':if(await request('load',{id:batch.live?1:-1}))navigate('home');break;
+ case 'notifications':await request('notifications',{value:!batch.live.notifications});break;
+ case 'test-notice':await request('test-notice');notify('已请求 Windows 发送测试通知');break;
  case 'nav':navigate(key);break;
  case 'level':navigate('alerts');filter=key;render();break;
  case 'theme':
@@ -265,7 +281,7 @@ async function handle(el){
  }
  case 'export':{
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([JSON.stringify({batch:batch.name,id:batch.id,...report},null,2)],{type:'application/json'}));
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({batch:batch.name,id:batch.id,monitor:batch.live,...report},null,2)],{type:'application/json'}));
   link.download='LoginWatch-'+batch.id+'.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),10000);break;
  }
@@ -290,6 +306,22 @@ document.addEventListener('submit',async e=>{
  const rules={count:+f.count.value,minutes:+f.minutes.value,follow:+f.follow.value,spread:+f.spread.value,night:f.night.checked};
  try{if(await request('rules',{rules})){navigate('home');notify('重算完成，已保存新批次');}}catch(error){fail(error);}
 });
-request('load',{id:Number(localStorage.batch)||null}).catch(()=>request('load',{id:null})).catch(err=>{
+async function poll(){
+ if(!batch?.live||busy)return;
+ const previous=batch;
+ try{
+  const res=await fetch('/api/status',{method:'POST',headers:{'X-LoginWatch':'1'},body:'{}'});
+  if(!res.ok)throw Error();
+  const state=await res.json();
+  if(previous!==batch||busy)return;
+  if((state.revision!==batch.live.revision||state.session!==batch.live.session)&&!modal.open&&page!=='rules'&&!document.activeElement.matches('input,select')){
+   await request('load',{id:-1,refresh:true});
+  }else if($('#health'))$('#health').innerHTML=health(state)+(state.revision!==batch.live.revision?' · 有更新待显示':'');
+ }catch{
+  if($('#health')&&batch?.live)$('#health').textContent='服务已断开，正在重连。当前显示上次读取的数据。';
+ }
+}
+setInterval(poll,5000);
+request('load',{id:Number(localStorage.batch)||-1}).catch(()=>request('load',{id:null})).catch(err=>{
  $('#content').textContent='无法连接本地服务，请重新启动 LoginWatch。'+err.message;
 });

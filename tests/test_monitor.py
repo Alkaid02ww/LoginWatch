@@ -19,7 +19,7 @@ class LiveTests(unittest.TestCase):
         watch.tick()
         watch.tick()
         self.assertEqual(messages,[1])
-        watch.snapshot('review', dict(alert=1,value=True,revision=3))
+        watch.snapshot('review', dict(alert=1,value=True,revision=3,session=watch.status['session']))
         watch.tick()
         self.assertTrue(watch.report['alerts'][0]['reviewed'])
         rows.append(event(6,4624))
@@ -28,7 +28,7 @@ class LiveTests(unittest.TestCase):
         self.assertFalse(watch.report['alerts'][0]['reviewed'])
         self.assertEqual(watch.report['alerts'][0]['level'],'高')
         with self.assertRaises(ValueError):
-            watch.snapshot('review',dict(alert=1,value=True,revision=3))
+            watch.snapshot('review',dict(alert=1,value=True,revision=3,session=watch.status['session']))
 
     def test_session(self):
         item = decode("""<Event><System><EventID>25</EventID><EventRecordID>123</EventRecordID>
