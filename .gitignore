@@ -1,0 +1,15 @@
+__pycache__/
+.venv/
+data/
+reports/
+*.sqlite*
+*.db
+.env
+.taste-skill/
+*.log
+*.evtx
+*.csv
+!samples/demo.csv
+!samples/windows.csv
+*.zip
+
